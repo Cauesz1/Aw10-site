@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Painel Admin AW10 | Otimizado</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; padding: 40px; color: #333; }
+        .box { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 30px; }
+        h2 { color: #b89548; margin-bottom: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; }
+        button { background: #b89548; color: white; border: none; padding: 15px 25px; cursor: pointer; border-radius: 4px; font-weight: bold; margin-right: 10px; }
+        .item-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; margin-top: 20px; }
+        .preview { border: 1px solid #eee; padding: 10px; text-align: center; background: #fff; border-radius: 4px; }
+        .preview img { width: 100%; height: 80px; object-fit: cover; border-radius: 2px; }
+        .status-msg { font-size: 0.8rem; color: #b89548; font-weight: bold; margin-top: 5px; display: none; }
+    </style>
+</head>
+<body>
+
+    <h1>Administração AW10 - Gestão de Showroom</h1>
+
+    <div class="box">
+        <h2>1. Logo do Site</h2>
+        <input type="file" id="logo-file" accept="image/*">
+        <button onclick="handleUpload('logo')">Salvar Nova Logo</button>
+        <button onclick="localStorage.removeItem('aw10_custom_logo'); location.reload();" style="background:#666">Restaurar Original</button>
+    </div>
+
+    <div class="box">
+        <h2>2. Banner do Carrossel (30% do Topo)</h2>
+        <input type="file" id="slide-file" accept="image/*">
+        <input type="text" id="slide-text" placeholder="Texto que aparecerá no banner">
+        <button onclick="handleUpload('slide')">Adicionar Slide</button>
+        <button onclick="localStorage.removeItem('aw10_carousel'); location.reload();" style="background:#666">Limpar Banners</button>
+        <div id="slide-list" class="item-list"></div>
+    </div>
+
+    <div class="box">
+        <h2>3. Adicionar Veículo</h2>
+        <input type="file" id="car-file" accept="image/*">
+        <input type="text" id="car-brand" placeholder="Marca (Ex: Fiat)">
+        <input type="text" id="car-name" placeholder="Modelo do Carro">
+        <input type="text" id="car-price" placeholder="Preço (Ex: R$ 59.897)">
+        <input type="text" id="car-km" placeholder="KM">
+        <input type="text" id="car-year" placeholder="Ano/Modelo">
+        <div id="upload-status" class="status-msg">Otimizando imagem...</div>
+        <button onclick="handleUpload('car')" id="btn-add-car">Publicar Anúncio</button>
+    </div>
+
+    <div class="box">
+        <h2>Estoque Atual</h2>
+        <div id="stock-list" class="item-list"></div>
+    </div>
+
+    <script>
+        // FUNÇÃO DE COMPRESSÃO E REDIMENSIONAMENTO
+        function compressImage(file, maxWidth, maxHeight) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > height) {
+                            if (width > maxWidth) {
+                                height *= maxWidth / width;
+                                width = maxWidth;
+                            }
+                        } else {
+                            if (height > maxHeight) {
+                                width *= maxHeight / height;
+                                height = maxHeight;
+                            }
+                        }
+
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        
+                        // Converte para JPEG com qualidade 0.7 (Reduz muito o peso)
+                        resolve(canvas.toDataURL('image/jpeg', 0.7));
+                    };
+                };
+            });
+        }
+
+        async function handleUpload(type) {
+            const status = document.getElementById('upload-status');
+            
+            if (type === 'logo') {
+                const file = document.getElementById('logo-file').files[0];
+                if (!file) return alert("Selecione um ficheiro");
+                const b64 = await compressImage(file, 400, 400); // Logo não precisa ser gigante
+                localStorage.setItem('aw10_custom_logo', b64);
+                alert("Logo atualizada!");
+                location.reload();
+            }
+
+            if (type === 'slide') {
+                const file = document.getElementById('slide-file').files[0];
+                const text = document.getElementById('slide-text').value;
+                if (!file) return alert("Selecione a foto");
+                const b64 = await compressImage(file, 1280, 720); // Resolução HD para o banner
+                let slides = JSON.parse(localStorage.getItem('aw10_carousel')) || [];
+                slides.push({img: b64, text});
+                localStorage.setItem('aw10_carousel', JSON.stringify(slides));
+                alert("Banner adicionado!");
+                location.reload();
+            }
+
+            if (type === 'car') {
+                const file = document.getElementById('car-file').files[0];
+                if (!file) return alert("Selecione a foto do carro!");
+                
+                status.style.display = 'block';
+                const b64 = await compressImage(file, 800, 600); // Tamanho ideal para anúncios
+                
+                let cars = JSON.parse(localStorage.getItem('aw10_cars')) || [];
+                cars.push({
+                    id: Date.now(),
+                    brand: document.getElementById('car-brand').value,
+                    name: document.getElementById('car-name').value,
+                    price: document.getElementById('car-price').value,
+                    km: document.getElementById('car-km').value,
+                    year: document.getElementById('car-year').value,
+                    img: b64
+                });
+                
+                localStorage.setItem('aw10_cars', JSON.stringify(cars));
+                status.style.display = 'none';
+                alert("Veículo cadastrado e imagem otimizada!");
+                location.reload();
+            }
+        }
+
+        function deleteCar(id) {
+            let cars = JSON.parse(localStorage.getItem('aw10_cars')).filter(c => c.id !== id);
+            localStorage.setItem('aw10_cars', JSON.stringify(cars));
+            location.reload();
+        }
+
+        function render() {
+            const cars = JSON.parse(localStorage.getItem('aw10_cars')) || [];
+            const slides = JSON.parse(localStorage.getItem('aw10_carousel')) || [];
+            
+            document.getElementById('stock-list').innerHTML = cars.map(c => `
+                <div class="preview">
+                    <img src="${c.img}"><p><b>${c.name}</b></p>
+                    <button onclick="deleteCar(${c.id})" style="background:#e74c3c; padding:5px; font-size:0.7rem;">Excluir</button>
+                </div>
+            `).join('');
+
+            document.getElementById('slide-list').innerHTML = slides.map(s => `
+                <div class="preview"><img src="${s.img}"><p>${s.text}</p></div>
+            `).join('');
+        }
+        render();
+    </script>
+</body>
+</html>
